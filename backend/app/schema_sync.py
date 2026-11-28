@@ -33,9 +33,33 @@ def _sql_literal(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+_MYSQL_TEXTISH = re.compile(
+    r"\b(TINYTEXT|TEXT|MEDIUMTEXT|LONGTEXT|TINYBLOB|BLOB|MEDIUMBLOB|LONGBLOB)\b",
+    re.IGNORECASE,
+)
+_DEFAULT_CLAUSE = re.compile(r"\s+DEFAULT\s+(?:'([^']*)'|\"([^\"]*)\"|\S+)", re.IGNORECASE)
+_NOT_NULL = re.compile(r"\s+NOT NULL\b", re.IGNORECASE)
+
+
+def _mysql_textish(column, dialect) -> bool:
+    """MySQL 的 TEXT/BLOB 族不能用非表达式 DEFAULT（常见部署会拒 `DEFAULT ''`）。"""
+    if getattr(dialect, "name", "") != "mysql":
+        return False
+    try:
+        type_sql = str(column.type.compile(dialect=dialect))
+    except Exception:
+        type_sql = str(column.type)
+    return bool(_MYSQL_TEXTISH.search(type_sql))
+
+
 def _column_ddl(column, dialect) -> str:
     ddl = str(CreateColumn(column).compile(dialect=dialect))
     ddl = _UNIQUE.sub("", ddl)
+    if _mysql_textish(column, dialect):
+        # 去掉 DEFAULT；存量行上 NOT NULL 无默认值也易失败 → 改为可空
+        ddl = _DEFAULT_CLAUSE.sub("", ddl)
+        ddl = _NOT_NULL.sub("", ddl)
+        return ddl
     if "DEFAULT" in ddl.upper():
         return ddl
     if column.nullable:

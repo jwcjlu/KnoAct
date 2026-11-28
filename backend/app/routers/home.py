@@ -42,14 +42,18 @@ def _lesson_progress(db: Session, subject: str, user_id: int) -> dict:
         lesson = q.order_by(Lesson.id).first()
 
     current, total = lesson_index(db, lesson)
+    doc = (
+        db.get(PdfDocument, lesson.document_id)
+        if lesson and lesson.document_id
+        else None
+    )
     return {
         "current": current or 1,
         "total": total,
         "mastered": max((current or 1) - 1, 0),
         "current_lesson_id": lesson.id if lesson else None,
         "document_id": lesson.document_id if lesson else None,
-        "document_name": (db.get(PdfDocument, lesson.document_id).filename
-                          if lesson and lesson.document_id else ""),
+        "document_name": doc.filename if doc else "",
     }
 
 

@@ -37,3 +37,32 @@ def test_sync_is_idempotent(tmp_path):
     second = sync_schema(engine, Base.metadata)
     assert first["tables"]
     assert second == {"tables": [], "columns": []}
+
+
+def test_mysql_longtext_ddl_omits_default_and_not_null():
+    """MySQL 拒绝 `MEDIUMTEXT NOT NULL DEFAULT ''`，补列必须可空且无 DEFAULT。"""
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.mysql import dialect as mysql_dialect
+
+    from app.models import LongText
+    from app.schema_sync import _column_ddl
+
+    col = Column("dictation_cue", LongText, nullable=False, default="")
+    ddl = _column_ddl(col, mysql_dialect())
+    assert "MEDIUMTEXT" in ddl.upper()
+    assert "DEFAULT" not in ddl.upper()
+    assert "NOT NULL" not in ddl.upper()
+
+
+def test_sync_adds_missing_word_banks_dictation_cue(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'wb.db'}")
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE word_banks ("
+            "id INTEGER PRIMARY KEY, lesson_id INTEGER, subject VARCHAR(16), "
+            "word VARCHAR(64), extra TEXT, kind VARCHAR(16))"
+        ))
+    result = sync_schema(engine, Base.metadata)
+    assert "word_banks.dictation_cue" in result["columns"]
+    cols = {c["name"] for c in inspect(engine).get_columns("word_banks")}
+    assert "dictation_cue" in cols
