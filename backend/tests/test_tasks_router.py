@@ -304,6 +304,69 @@ def test_knowledge_review_refused_after_approval():
     assert d["ok"] is False
 
 
+def test_knowledge_review_choice_is_exact():
+    uid = _seed()
+    db = SessionLocal()
+    kp_id = db.query(KnowledgePoint).first().id
+    db.close()
+    tid = _make_knowledge_task(uid, kp_id, {
+        "qtype": "single_choice",
+        "grade_mode": "exact",
+        "question": "欣赏的近义词是什么？",
+        "answer": "喜欢",
+        "options": ["喜欢", "讨厌", "害怕"],
+        "keywords": ["喜欢"],
+    })
+    ok = client.post(f"/api/tasks/{tid}/knowledge-review",
+                     json={"user_id": uid, "answers": [{"id": kp_id, "user_answer": "喜欢"}]},
+                     headers=_h(uid)).json()
+    assert ok["results"][0]["is_correct"] is True
+
+
+def test_knowledge_review_choice_rejects_partial():
+    uid = _seed()
+    db = SessionLocal()
+    kp_id = db.query(KnowledgePoint).first().id
+    db.close()
+    tid = _make_knowledge_task(uid, kp_id, {
+        "qtype": "single_choice", "grade_mode": "exact",
+        "answer": "喜欢", "options": ["喜欢", "讨厌"],
+        "keywords": ["喜欢"],
+    })
+    bad = client.post(f"/api/tasks/{tid}/knowledge-review",
+                      json={"user_id": uid, "answers": [{"id": kp_id, "user_answer": "喜"}]},
+                      headers=_h(uid)).json()
+    assert bad["results"][0]["is_correct"] is False
+
+
+def test_knowledge_review_true_false_accepts_true():
+    uid = _seed()
+    db = SessionLocal()
+    kp_id = db.query(KnowledgePoint).first().id
+    db.close()
+    tid = _make_knowledge_task(uid, kp_id, {
+        "qtype": "true_false", "grade_mode": "exact", "answer": "对", "keywords": [],
+    })
+    d = client.post(f"/api/tasks/{tid}/knowledge-review",
+                    json={"user_id": uid, "answers": [{"id": kp_id, "user_answer": "true"}]},
+                    headers=_h(uid)).json()
+    assert d["results"][0]["is_correct"] is True
+
+
+def test_knowledge_review_exact_short_rejects_partial_english():
+    uid = _seed()
+    db = SessionLocal()
+    kp_id = db.query(KnowledgePoint).first().id
+    db.close()
+    tid = _make_knowledge_task(uid, kp_id, {
+        "qtype": "short_answer", "grade_mode": "exact", "answer": "Museums", "keywords": ["museum"],
+    })
+    d = client.post(f"/api/tasks/{tid}/knowledge-review",
+                    json={"user_id": uid, "answers": [{"id": kp_id, "user_answer": "museum"}]},
+                    headers=_h(uid)).json()
+    assert d["results"][0]["is_correct"] is False
+
+
 def _add_dictation_task(uid):
     r = client.post("/api/tasks", json={
         "user_id": uid,

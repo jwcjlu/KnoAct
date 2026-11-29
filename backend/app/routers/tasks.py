@@ -245,8 +245,13 @@ def knowledge_review(task_id: int, req: KnowledgeReviewReq,
         if p is None:
             continue
         user_answer = (a.get("user_answer") or "").strip()
-        is_correct, _ = grade_knowledge_answer(
-            user_answer, p.get("keywords") or [], p.get("answer") or "", db=db)
+        from ..services.knowledge_quota import grade_quota_answer
+        graded = grade_quota_answer(user_answer, p)
+        if graded is None:
+            is_correct, _ = grade_knowledge_answer(
+                user_answer, p.get("keywords") or [], p.get("answer") or "", db=db)
+        else:
+            is_correct = graded
         if p.get("id"):
             record_attempt(db, req.user_id, "knowledge", p["id"], is_correct,
                            bucket_id=bid)
