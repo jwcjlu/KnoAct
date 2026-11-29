@@ -13,6 +13,8 @@ class KnowledgePoint {
     required this.category,
     required this.question,
     required this.answer,
+    required this.qtype,
+    required this.options,
   });
 
   factory KnowledgePoint.fromJson(Map<String, dynamic> j) => KnowledgePoint(
@@ -21,6 +23,11 @@ class KnowledgePoint {
         category: '${j['category'] ?? ''}',
         question: '${j['question'] ?? ''}',
         answer: '${j['answer'] ?? ''}',
+        qtype: '${j['qtype'] ?? ''}',
+        options: [
+          if (j['options'] is List)
+            for (final o in (j['options'] as List)) '$o',
+        ],
       );
 
   final int id;
@@ -28,6 +35,8 @@ class KnowledgePoint {
   final String category;
   final String question;
   final String answer;
+  final String qtype;
+  final List<String> options;
 
   /// 题干：AI 出的问题优先，否则直接展示知识点内容
   String get display => question.isNotEmpty ? question : content;
