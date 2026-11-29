@@ -92,9 +92,49 @@ class KnowledgeAnswerField extends StatelessWidget {
         ],
       );
     }
+    return _KnowledgeAnswerText(value: value, onChanged: onChanged);
+  }
+}
+
+class _KnowledgeAnswerText extends StatefulWidget {
+  const _KnowledgeAnswerText({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_KnowledgeAnswerText> createState() => _KnowledgeAnswerTextState();
+}
+
+class _KnowledgeAnswerTextState extends State<_KnowledgeAnswerText> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value);
+  }
+
+  @override
+  void didUpdateWidget(_KnowledgeAnswerText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return TextField(
+      controller: _controller,
       decoration: const InputDecoration(hintText: '写下你的回答…', isDense: true, border: OutlineInputBorder()),
-      onChanged: onChanged,
+      onChanged: widget.onChanged,
     );
   }
 }

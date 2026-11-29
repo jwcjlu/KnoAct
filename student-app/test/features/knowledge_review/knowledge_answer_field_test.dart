@@ -52,4 +52,18 @@ void main() {
     ));
     expect(find.byType(TextField), findsOneWidget);
   });
+
+  testWidgets('short answer shows the stored value when mounted', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: KnowledgeAnswerField(
+          qtype: '',
+          options: const [],
+          value: '桂花',
+          onChanged: (_) {},
+        ),
+      ),
+    ));
+    expect(find.text('桂花'), findsOneWidget);
+  });
 }
