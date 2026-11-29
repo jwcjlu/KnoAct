@@ -299,9 +299,13 @@ def _gen_knowledge(db, lesson, user_id, count, bucket_id=None):
         return None
 
     from .knowledge_quiz import generate_knowledge_questions
-    from ..models import Question
+    from .lesson_extract import grade_band
+    from ..models import Question, PdfDocument
     raw = [{"id": p.id, "content": p.content, "category": p.category} for p in picked]
-    qs = generate_knowledge_questions(db, raw, subject)
+    doc = db.get(PdfDocument, lesson.document_id) if lesson.document_id else None
+    band = grade_band(doc.grade if doc else None)
+    form = "quota" if subject in ("语文", "英语") else "short"
+    qs = generate_knowledge_questions(db, raw, subject, form=form, grade_band=band)
     for item in qs:
         db.add(Question(
             lesson_id=lesson.id, qtype="knowledge",
@@ -310,7 +314,13 @@ def _gen_knowledge(db, lesson, user_id, count, bucket_id=None):
             subject=subject, date=datetime.utcnow().date(),
             status="pending", task_type="knowledge",
             user_id=user_id, bucket_id=bucket_id,
-            extra=json.dumps({"keywords": item.get("keywords") or [], "content": item.get("content") or ""}, ensure_ascii=False),
+            extra=json.dumps({
+                "keywords": item.get("keywords") or [],
+                "content": item.get("content") or "",
+                "qtype_form": item.get("qtype") or "",
+                "options": item.get("options") or [],
+                "grade_mode": item.get("grade_mode") or "",
+            }, ensure_ascii=False),
         ))
     n_due = len(due_pts)
     n_mist = len([p for p in picked if _is_mistaken(p)])

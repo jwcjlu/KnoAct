@@ -43,3 +43,25 @@ def test_grade_exact_standard_answer_wins_over_bad_keywords():
 def test_grade_exact_answer_ignores_surrounding_whitespace():
     ok, used_ai = grade_knowledge_answer("  周长=π×直径  ", keywords=["完全无关"], answer="周长=π×直径")
     assert ok is True and used_ai is False
+
+
+def test_quota_on_math_keeps_short_fallback():
+    db = SessionLocal()
+    pts = [{"id": 1, "content": "圆的周长公式", "category": "公式"}]
+    out = generate_knowledge_questions(db, pts, subject="数学", form="quota", grade_band="5-6")
+    assert out[0]["question"] == ""
+    assert "qtype" not in out[0]
+    db.close()
+
+
+def test_quota_chinese_fake_uses_template_or_true_false():
+    db = SessionLocal()
+    pts = [
+        {"id": 1, "content": "词语：近义词：欣赏—喜欢", "category": "本课"},
+        {"id": 2, "content": "阅读基础：体会情感：怀念故乡", "category": "本课"},
+    ]
+    out = generate_knowledge_questions(db, pts, subject="语文", form="quota", grade_band="5-6")
+    assert out[0]["qtype"] == "short_answer" and out[0]["answer"] == "喜欢"
+    assert out[1]["qtype"] == "true_false"
+    assert sum(1 for x in out if x["qtype"] == "short_answer") == 1
+    db.close()

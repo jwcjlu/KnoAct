@@ -46,6 +46,99 @@ class KnowledgePage extends ConsumerWidget {
   }
 }
 
+class KnowledgeAnswerField extends StatelessWidget {
+  const KnowledgeAnswerField({
+    super.key,
+    required this.qtype,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String qtype;
+  final List<String> options;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (qtype == 'single_choice' && options.isNotEmpty) {
+      return Column(
+        children: [
+          for (final opt in options)
+            RadioListTile<String>(
+              value: opt,
+              groupValue: value.isEmpty ? null : value,
+              title: Text(opt),
+              onChanged: (v) {
+                if (v != null) onChanged(v);
+              },
+            ),
+        ],
+      );
+    }
+    if (qtype == 'true_false') {
+      return Row(
+        children: [
+          for (final label in const ['对', '错'])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(label),
+                selected: value == label,
+                onSelected: (_) => onChanged(label),
+              ),
+            ),
+        ],
+      );
+    }
+    return _KnowledgeAnswerText(value: value, onChanged: onChanged);
+  }
+}
+
+class _KnowledgeAnswerText extends StatefulWidget {
+  const _KnowledgeAnswerText({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_KnowledgeAnswerText> createState() => _KnowledgeAnswerTextState();
+}
+
+class _KnowledgeAnswerTextState extends State<_KnowledgeAnswerText> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value);
+  }
+
+  @override
+  void didUpdateWidget(_KnowledgeAnswerText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _controller,
+      decoration: const InputDecoration(hintText: '写下你的回答…', isDense: true, border: OutlineInputBorder()),
+      onChanged: widget.onChanged,
+    );
+  }
+}
+
 class _KnowledgeCard extends StatelessWidget {
   const _KnowledgeCard({required this.index, required this.point, required this.input, required this.result, required this.onChanged});
 
@@ -73,9 +166,10 @@ class _KnowledgeCard extends StatelessWidget {
         ]),
         const SizedBox(height: 8),
         if (res == null)
-          TextField(
-            key: ValueKey('knowledge-answer-$index'),
-            decoration: const InputDecoration(hintText: '写下你的回答…', isDense: true, border: OutlineInputBorder()),
+          KnowledgeAnswerField(
+            qtype: point.qtype,
+            options: point.options,
+            value: input,
             onChanged: onChanged,
           )
         else
