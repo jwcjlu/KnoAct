@@ -202,9 +202,39 @@ def test_gen_knowledge_content_has_question_fields():
     content = json.loads(t.content)
     assert len(content) >= 1
     p = content[0]
-    # fake provider 下 question 为空字符串，但字段必须存在
     assert "question" in p and "answer" in p and "keywords" in p
     assert "id" in p and "content" in p
+    assert p["qtype"] == "true_false"
+    assert p["question"].startswith("下面的说法对吗？")
+    assert p["grade_mode"] == "exact"
+    assert sum(1 for x in content if x.get("qtype") == "short_answer") <= 1
+    db.close()
+
+
+def test_gen_knowledge_chinese_passes_quota_and_grade(monkeypatch):
+    db = SessionLocal()
+    uid, l1_id = _setup(db)
+    lesson = db.get(Lesson, l1_id)
+    doc = db.get(PdfDocument, lesson.document_id)
+    doc.grade = 1
+    db.commit()
+    captured = {}
+
+    def fake_gen(db, points, subject, form="short", grade_band="3-4"):
+        captured["form"] = form
+        captured["subject"] = subject
+        captured["grade_band"] = grade_band
+        return [{
+            "id": p["id"], "content": p["content"], "category": p.get("category", ""),
+            "question": "下面的说法对吗？", "answer": "对", "keywords": [],
+            "qtype": "true_false", "options": [], "grade_mode": "exact",
+        } for p in points]
+
+    monkeypatch.setattr("app.services.knowledge_quiz.generate_knowledge_questions", fake_gen)
+    generate_tasks_for_user(db, uid, date.today())
+    assert captured["subject"] == "语文"
+    assert captured["form"] == "quota"
+    assert captured["grade_band"] == "1-2"
     db.close()
 
 
