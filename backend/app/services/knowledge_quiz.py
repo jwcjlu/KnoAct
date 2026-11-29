@@ -9,11 +9,39 @@ from .ai import get_provider
 _HIT_THRESHOLD = 0.6
 
 
-def generate_knowledge_questions(db: Session, points: list[dict], subject: str) -> list[dict]:
+def generate_knowledge_questions(db: Session, points: list[dict], subject: str,
+                                 form: str = "short", grade_band: str = "3-4") -> list[dict]:
     """把知识点列表转成简答题，返回 [{id, content, category, question, answer, keywords}]。
 
     fake provider / 异常回退：question 为空字符串，answer 空，keywords 空。
     """
+    if form == "quota" and subject in ("语文", "英语"):
+        from .knowledge_quota import apply_knowledge_quota
+        provider = get_provider(db)
+        ai_items = []
+        if provider.name != "fake":
+            band_line = "1–2 年级不要出「为什么」简答。" if grade_band == "1-2" else "可以有一道一句「为什么」。"
+            prompt = (
+                "针对下面每个知识点出题。整卷最多一道 short_answer，其余用 single_choice 或 true_false。\n"
+                "简答优先：能写出一个词或短语（近义词、反义词、成语、形近字、复数、缩写、一个搭配）。\n"
+                "没有这种点，才允许一道用一句话回答的「为什么」。\n"
+                f"{band_line}\n"
+                "这些内容不要出成简答：作用、感情、表达效果、体会、寄托、抒情、品味；"
+                "英语的阅读策略和比喻也不要出成简答。一题只问一件事。题干不要包含答案。\n"
+                "单选 2 到 4 个选项，answer 必须等于其中一个选项的原文。判断题 answer 只能是「对」或「错」。\n"
+                "只依据给定知识点，不要编造别的课文里的事实。\n"
+                f"知识点列表：\n{json.dumps(points, ensure_ascii=False)}\n"
+                '只返回 JSON：{"questions":[{"id":知识点id,"qtype":"single_choice|true_false|short_answer",'
+                '"question":"题干","answer":"标准答案","options":["选项"],"keywords":["简答关键词"]}]}'
+            )
+            try:
+                raw = provider.generate(prompt=prompt, system="你是出题老师。", json_mode=True)
+                data = json.loads(raw)
+                ai_items = data.get("questions") or []
+            except Exception:
+                ai_items = []
+        return apply_knowledge_quota(points, ai_items, subject, grade_band)
+
     provider = get_provider(db)
     if provider.name == "fake":
         return [{"id": p.get("id"), "content": p.get("content", ""),
