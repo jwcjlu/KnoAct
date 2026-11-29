@@ -110,6 +110,22 @@ def _setup_english(db):
     return u.id, l1.id
 
 
+def test_generate_tasks_schedules_listening_warmup(monkeypatch):
+    scheduled = []
+    monkeypatch.setattr(
+        "app.services.tts_warmup.schedule_listening_warmup",
+        lambda task_id: scheduled.append(task_id),
+    )
+    db = SessionLocal()
+    uid, _l1 = _setup_english(db)
+    generate_tasks_for_user(db, uid, date.today())
+    listening = db.query(Task).filter_by(
+        user_id=uid, subject="英语", date=date.today(), task_type="listening"
+    ).one()
+    assert scheduled == [listening.id]
+    db.close()
+
+
 def test_generate_tasks_creates_listening_for_english():
     db = SessionLocal()
     uid, l1 = _setup_english(db)

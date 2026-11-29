@@ -173,3 +173,126 @@ def test_schedule_swallows_errors(monkeypatch):
 
     monkeypatch.setattr("app.services.tts_warmup.schedule_dictation_warmup", boom)
     task_gen._schedule_dictation_warmups([1])
+
+
+def test_collect_listening_dialogue_only():
+    import json
+
+    from app.services.tts_warmup import collect_listening_warmup_texts
+
+    payload = {
+        "dialogue": "  A: What can you do? B: I can sing.  ",
+        "questions": [{"question": "What can B do?"}],
+    }
+    assert collect_listening_warmup_texts(payload) == ["A: What can you do? B: I can sing."]
+    assert collect_listening_warmup_texts(json.dumps(payload)) == [
+        "A: What can you do? B: I can sing."
+    ]
+    assert collect_listening_warmup_texts({"dialogue": "  ", "questions": []}) == []
+    assert collect_listening_warmup_texts("not-json") == []
+    assert collect_listening_warmup_texts([{"word": "apple"}]) == []
+
+
+def test_warmup_listening_task_synthesizes_dialogue(db, monkeypatch):
+    from datetime import date
+    import json
+
+    from app.models import Task
+    from app.services import tts_warmup as wu
+    from conftest import make_account
+
+    seen = []
+
+    def fake_cached(db, text, *, voice="", speed=1.0, child_id=None):
+        seen.append({"text": text, "voice": voice, "speed": speed, "child_id": child_id})
+        return b"ID3" + b"\x00" * 300
+
+    monkeypatch.setattr(wu, "synthesize_commercial_cached", fake_cached)
+    monkeypatch.setattr(wu, "_configured_speed", lambda db, child_id=None: 1.25)
+
+    class Stub:
+        name = "qwen"
+        voice = "Cherry"
+
+    monkeypatch.setattr(wu, "get_tts", lambda db, child_id=None: Stub())
+
+    u = make_account(db, "u_listen_warmup", "child")
+    db.commit()
+    dialogue = "A: Hello. B: Hi."
+    t = Task(
+        user_id=u.id,
+        task_type="listening",
+        subject="英语",
+        title="英语听力练习",
+        detail="d",
+        content=json.dumps(
+            {"dialogue": dialogue, "questions": [{"question": "Who speaks?"}]},
+            ensure_ascii=False,
+        ),
+        points=15,
+        date=date.today(),
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+
+    wu.warmup_listening_task(t.id)
+    assert seen == [{"text": dialogue, "voice": "Cherry", "speed": 1.25, "child_id": u.id}]
+
+    seen.clear()
+    wu.warmup_listening_task(t.id + 999)
+    assert seen == []
+
+
+def test_warmup_listening_skips_fake_and_keeps_going(db, monkeypatch):
+    from datetime import date
+    import json
+
+    from app.models import Task
+    from app.services import tts_warmup as wu
+    from app.services.tts import FakeTTS
+    from conftest import make_account
+
+    called = []
+    monkeypatch.setattr(
+        wu,
+        "synthesize_commercial_cached",
+        lambda *a, **k: called.append(1) or b"x",
+    )
+    monkeypatch.setattr(wu, "get_tts", lambda db, child_id=None: FakeTTS())
+
+    u = make_account(db, "u_listen_fake", "child")
+    db.commit()
+    t = Task(
+        user_id=u.id,
+        task_type="listening",
+        subject="英语",
+        title="英语听力练习",
+        detail="d",
+        content=json.dumps({"dialogue": "A: Hi."}, ensure_ascii=False),
+        points=15,
+        date=date.today(),
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    wu.warmup_listening_task(t.id)
+    assert called == []
+
+
+def test_schedule_listening_warmups(monkeypatch):
+    from app.services import task_gen
+
+    scheduled = []
+    monkeypatch.setattr(
+        "app.services.tts_warmup.schedule_listening_warmup",
+        lambda task_id: scheduled.append(task_id),
+    )
+    task_gen._schedule_listening_warmups([7])
+    assert scheduled == [7]
+
+    def boom(_tid):
+        raise RuntimeError("nope")
+
+    monkeypatch.setattr("app.services.tts_warmup.schedule_listening_warmup", boom)
+    task_gen._schedule_listening_warmups([7])
